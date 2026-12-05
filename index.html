@@ -48,6 +48,7 @@ tr.top td{font-weight:600}
 <nav>
   <button class="tab on" data-view="board">Classement</button>
   <button class="tab" data-view="mod">Croupier</button>
+  <button class="tab" data-view="pl">Joueurs</button>
 </nav>
 <main>
   <!-- CLASSEMENT PUBLIC -->
@@ -121,6 +122,11 @@ tr.top td{font-weight:600}
         </div>
       </div>
 
+    </div>
+  </section>
+<section id="pl" class="hidden">
+    <div id="plLogin" class="panel"><p>Connecte-toi dans l'onglet Croupier pour gérer les joueurs.</p></div>
+    <div id="plBox" class="hidden">
       <div class="panel">
         <h2 style="font-size:22px">Nouveau joueur</h2>
         <div class="row" style="align-items:end">
@@ -129,9 +135,10 @@ tr.top td{font-weight:600}
           <div><button class="btn" id="newBtn">Créer</button></div>
         </div>
       </div>
-
       <div class="panel">
-        <h2 style="font-size:22px">Historique du joueur</h2>
+        <h2 style="font-size:22px">Historique d'un joueur</h2>
+        <label for="histSel">Joueur</label><select id="histSel"></select>
+        <p style="margin:12px 0 0"><span class="big" id="histTickets">–</span> <span class="sub">tickets</span></p>
         <table><tbody id="histBody"></tbody></table>
         <p><button class="btn ghost" id="delBtn">Supprimer ce joueur</button></p>
       </div>
@@ -159,8 +166,7 @@ function toast(msg, ms = 3000) {
 // --- Navigation ---
 document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => {
   document.querySelectorAll("[data-view]").forEach(x => x.classList.toggle("on", x === b));
-  $("board").classList.toggle("hidden", b.dataset.view !== "board");
-  $("mod").classList.toggle("hidden", b.dataset.view !== "mod");
+  ["board", "mod", "pl"].forEach(v => $(v).classList.toggle("hidden", v !== b.dataset.view));
 });
 document.querySelectorAll("[data-game]").forEach(b => b.onclick = () => {
   document.querySelectorAll("[data-game]").forEach(x => x.classList.toggle("on", x === b));
@@ -186,26 +192,33 @@ function renderBoard() {
   });
 }
 function renderSelect() {
-  const sel = $("playerSel"), keep = sel.value;
-  sel.innerHTML = "";
-  [...players].sort((a, b) => a.name.localeCompare(b.name)).forEach(p => {
-    const o = document.createElement("option"); o.value = p.id; o.textContent = p.name; sel.append(o);
+  const sorted = [...players].sort((a, b) => a.name.localeCompare(b.name));
+  ["playerSel", "histSel"].forEach(id => {
+    const sel = $(id), keep = sel.value;
+    sel.innerHTML = "";
+    sorted.forEach(p => {
+      const o = document.createElement("option"); o.value = p.id; o.textContent = p.name; sel.append(o);
+    });
+    if (keep) sel.value = keep;
   });
-  if (keep) sel.value = keep;
   refreshCurrent();
 }
 function current() { return players.find(p => p.id === $("playerSel").value); }
 function refreshCurrent() {
   const p = current(); $("curTickets").textContent = p ? p.tickets : "–";
+  const h = histPlayer(); $("histTickets").textContent = h ? h.tickets : "–";
   if (isMod) loadHistory();
 }
+function histPlayer() { return players.find(p => p.id === $("histSel").value); }
 $("playerSel").onchange = refreshCurrent;
+$("histSel").onchange = refreshCurrent;
 
 async function loadHistory() {
-  const p = current(), body = $("histBody"); body.innerHTML = "";
+  const p = histPlayer(), body = $("histBody"); body.innerHTML = "";
   if (!p) return;
   const { data } = await sb.from("transactions").select("delta,game,note,created_at")
-    .eq("player_id", p.id).order("created_at", { ascending: false }).limit(10);
+    .eq("player_id", p.id).order("created_at", { ascending: false }).limit(50);
+  if (!data || !data.length) body.innerHTML = "<tr><td>Aucun mouvement.</td></tr>";
   (data || []).forEach(t => {
     const tr = document.createElement("tr");
     const h = new Date(t.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
@@ -290,11 +303,11 @@ $("newBtn").onclick = async () => {
   if (!name || !(tk >= 0)) return toast("Nom et tickets de départ requis.");
   const { data, error } = await sb.rpc("create_player", { p_name: name, p_tickets: tk });
   if (error) return toast("Refusé : " + error.message, 4500);
-  $("newName").value = ""; await loadPlayers(); $("playerSel").value = data.id; refreshCurrent();
+  $("newName").value = ""; await loadPlayers(); $("playerSel").value = data.id; $("histSel").value = data.id; refreshCurrent();
   toast(`Joueur « ${name} » créé.`);
 };
 $("delBtn").onclick = async () => {
-  const p = current(); if (!p || !confirm(`Supprimer ${p.name} ?`)) return;
+  const p = histPlayer(); if (!p || !confirm(`Supprimer ${p.name} ?`)) return;
   const { error } = await sb.rpc("delete_player", { p_player: p.id });
   if (error) return toast("Refusé : " + error.message);
   await loadPlayers();
@@ -311,6 +324,8 @@ async function checkMod() {
   }
   $("loginBox").classList.toggle("hidden", isMod);
   $("modBox").classList.toggle("hidden", !isMod);
+  $("plBox").classList.toggle("hidden", !isMod);
+  $("plLogin").classList.toggle("hidden", isMod);
   if (isMod) refreshCurrent();
 }
 $("loginBtn").onclick = async () => {
