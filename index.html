@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Casino Royal – Solidarité internationale</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,800&family=Inter:wght@400;600&display=swap">
+<style>
+:root{--felt:#0f3d2e;--felt2:#14523d;--ink:#f4ecd8;--gold:#e0b44c;--red:#c8372d;--card:#0b2c21;--line:#2b6b53;--bad:#ff8a7a;--ok:#8fe0a8}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,system-ui,sans-serif;background:var(--felt);color:var(--ink);min-height:100vh}
+h1,h2{font-family:Fraunces,Georgia,serif;margin:0}
+header{padding:22px 16px 10px;text-align:center}
+header h1{font-size:clamp(28px,6vw,44px);font-weight:800;color:var(--gold)}
+header p{margin:4px 0 0;opacity:.8}
+nav{display:flex;gap:8px;justify-content:center;padding:10px}
+button,select,input{font:inherit;color:inherit}
+.tab{background:none;border:1px solid var(--line);padding:9px 18px;border-radius:999px;cursor:pointer}
+.tab.on{background:var(--gold);color:#2a2000;border-color:var(--gold);font-weight:600}
+main{max-width:760px;margin:0 auto;padding:10px 16px 60px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin-bottom:16px}
+.hidden{display:none!important}
+label{display:block;font-size:14px;opacity:.85;margin:12px 0 4px}
+input,select{width:100%;padding:11px;border-radius:9px;border:1px solid var(--line);background:var(--felt2)}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap}.row>*{flex:1;min-width:120px}
+.btn{padding:12px 16px;border-radius:10px;border:0;cursor:pointer;font-weight:600;background:var(--gold);color:#2a2000}
+.btn.win{background:#3fae6a;color:#04200f}.btn.lose{background:var(--red);color:#fff}.btn.neutral{background:#5d7f73;color:#fff}
+.btn.ghost{background:none;border:1px solid var(--line);color:var(--ink)}
+table{width:100%;border-collapse:collapse}
+td,th{padding:10px 6px;text-align:left;border-bottom:1px solid var(--line)}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+.rank{width:40px;font-family:Fraunces,serif;font-size:20px;color:var(--gold)}
+tr.top td{font-weight:600}
+.big{font-family:Fraunces,serif;font-size:44px;color:var(--gold)}
+.sub{opacity:.75;font-size:14px}
+.preview{margin:12px 0;padding:10px;border-radius:9px;background:var(--felt2);min-height:42px}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#000c;padding:12px 18px;border-radius:10px;max-width:90%;z-index:9}
+.pos{color:var(--ok)}.neg{color:var(--bad)}
+.games{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Casino Royal</h1>
+  <p>Soirée au profit de l'association de solidarité internationale</p>
+</header>
+<nav>
+  <button class="tab on" data-view="board">Classement</button>
+  <button class="tab" data-view="mod">Croupier</button>
+</nav>
+<main>
+  <!-- CLASSEMENT PUBLIC -->
+  <section id="board" class="panel">
+    <h2>Classement en direct</h2>
+    <p class="sub">Les 3 premiers à la fin de la soirée gagnent un lot.</p>
+    <table><tbody id="boardBody"></tbody></table>
+  </section>
+
+  <!-- ESPACE CROUPIER -->
+  <section id="mod" class="hidden">
+    <div id="loginBox" class="panel">
+      <h2>Connexion croupier</h2>
+      <label for="email">Email</label><input id="email" type="email" autocomplete="username">
+      <label for="pwd">Mot de passe</label><input id="pwd" type="password" autocomplete="current-password">
+      <p><button class="btn" id="loginBtn">Se connecter</button></p>
+    </div>
+
+    <div id="modBox" class="hidden">
+      <div class="panel">
+        <div class="row" style="align-items:end">
+          <div style="flex:3"><label for="playerSel">Joueur</label><select id="playerSel"></select></div>
+          <div><button class="btn ghost" id="logoutBtn">Déconnexion</button></div>
+        </div>
+        <p style="margin:12px 0 0"><span class="big" id="curTickets">–</span> <span class="sub">tickets</span></p>
+      </div>
+
+      <div class="panel">
+        <div class="games">
+          <button class="tab on" data-game="bj">Blackjack</button>
+          <button class="tab" data-game="rl">Roulette</button>
+          <button class="tab" data-game="pk">Poker / manuel</button>
+        </div>
+
+        <div id="g-bj">
+          <label for="bjBet">Mise (tickets)</label><input id="bjBet" type="number" min="1" inputmode="numeric">
+          <p class="sub">Blackjack = gain de 1,5 × la mise (arrondi à l'inférieur).</p>
+          <div class="row">
+            <button class="btn win" data-bj="win">Gagné</button>
+            <button class="btn win" data-bj="bj">Blackjack</button>
+            <button class="btn neutral" data-bj="push">Égalité</button>
+            <button class="btn lose" data-bj="lose">Perdu</button>
+          </div>
+        </div>
+
+        <div id="g-rl" class="hidden">
+          <label for="rlType">Type de mise</label>
+          <select id="rlType">
+            <option value="num">Numéro plein (×35)</option>
+            <option value="red">Rouge (×1)</option><option value="black">Noir (×1)</option>
+            <option value="even">Pair (×1)</option><option value="odd">Impair (×1)</option>
+            <option value="low">Manque 1–18 (×1)</option><option value="high">Passe 19–36 (×1)</option>
+            <option value="d1">Douzaine 1–12 (×2)</option><option value="d2">Douzaine 13–24 (×2)</option><option value="d3">Douzaine 25–36 (×2)</option>
+            <option value="c1">Colonne 1 (×2)</option><option value="c2">Colonne 2 (×2)</option><option value="c3">Colonne 3 (×2)</option>
+          </select>
+          <div class="row">
+            <div id="rlNumWrap"><label for="rlNum">Numéro choisi</label><input id="rlNum" type="number" min="0" max="36"></div>
+            <div><label for="rlBet">Mise (tickets)</label><input id="rlBet" type="number" min="1"></div>
+            <div><label for="rlRes">Numéro sorti</label><input id="rlRes" type="number" min="0" max="36"></div>
+          </div>
+          <div class="preview" id="rlPreview">Renseigne la mise et le numéro sorti.</div>
+          <button class="btn" id="rlApply">Valider le tour</button>
+        </div>
+
+        <div id="g-pk" class="hidden">
+          <label for="pkAmt">Nombre de tickets</label><input id="pkAmt" type="number" min="1" inputmode="numeric">
+          <label for="pkGame">Jeu</label>
+          <select id="pkGame"><option value="poker">Poker</option><option value="autre">Autre / correction</option></select>
+          <label for="pkNote">Note (facultatif)</label><input id="pkNote" type="text">
+          <p class="row"><button class="btn win" id="pkAdd">Ajouter</button><button class="btn lose" id="pkSub">Retirer</button></p>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2 style="font-size:22px">Nouveau joueur</h2>
+        <div class="row" style="align-items:end">
+          <div style="flex:3"><label for="newName">Nom / pseudo</label><input id="newName"></div>
+          <div><label for="newTk">Tickets de départ</label><input id="newTk" type="number" value="100" min="0"></div>
+          <div><button class="btn" id="newBtn">Créer</button></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h2 style="font-size:22px">Historique du joueur</h2>
+        <table><tbody id="histBody"></tbody></table>
+        <p><button class="btn ghost" id="delBtn">Supprimer ce joueur</button></p>
+      </div>
+    </div>
+  </section>
+</main>
+<div id="toast" class="hidden" role="status"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+// ====== À REMPLIR (Supabase > Project Settings > API) ======
+const SUPABASE_URL = "https://ialncshxevxgkmhkmfkm.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_dZbDciu0zPmcyNnL76znGQ_-MfFe7xT";
+// ===========================================================
+
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const $ = id => document.getElementById(id);
+let players = [], isMod = false;
+
+function toast(msg, ms = 3000) {
+  const t = $("toast"); t.textContent = msg; t.classList.remove("hidden");
+  clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add("hidden"), ms);
+}
+
+// --- Navigation ---
+document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("[data-view]").forEach(x => x.classList.toggle("on", x === b));
+  $("board").classList.toggle("hidden", b.dataset.view !== "board");
+  $("mod").classList.toggle("hidden", b.dataset.view !== "mod");
+});
+document.querySelectorAll("[data-game]").forEach(b => b.onclick = () => {
+  document.querySelectorAll("[data-game]").forEach(x => x.classList.toggle("on", x === b));
+  ["bj", "rl", "pk"].forEach(g => $("g-" + g).classList.toggle("hidden", g !== b.dataset.game));
+});
+
+// --- Données ---
+async function loadPlayers() {
+  const { data, error } = await sb.from("players").select("id,name,tickets").order("tickets", { ascending: false });
+  if (error) return toast("Erreur de chargement : " + error.message);
+  players = data;
+  renderBoard(); renderSelect();
+}
+function renderBoard() {
+  const body = $("boardBody"); body.innerHTML = "";
+  if (!players.length) { body.innerHTML = "<tr><td>Aucun joueur pour l'instant.</td></tr>"; return; }
+  players.forEach((p, i) => {
+    const tr = document.createElement("tr"); if (i < 3) tr.className = "top";
+    const a = document.createElement("td"); a.className = "rank"; a.textContent = i + 1;
+    const b = document.createElement("td"); b.textContent = p.name;
+    const c = document.createElement("td"); c.className = "n"; c.textContent = p.tickets;
+    tr.append(a, b, c); body.append(tr);
+  });
+}
+function renderSelect() {
+  const sel = $("playerSel"), keep = sel.value;
+  sel.innerHTML = "";
+  [...players].sort((a, b) => a.name.localeCompare(b.name)).forEach(p => {
+    const o = document.createElement("option"); o.value = p.id; o.textContent = p.name; sel.append(o);
+  });
+  if (keep) sel.value = keep;
+  refreshCurrent();
+}
+function current() { return players.find(p => p.id === $("playerSel").value); }
+function refreshCurrent() {
+  const p = current(); $("curTickets").textContent = p ? p.tickets : "–";
+  if (isMod) loadHistory();
+}
+$("playerSel").onchange = refreshCurrent;
+
+async function loadHistory() {
+  const p = current(), body = $("histBody"); body.innerHTML = "";
+  if (!p) return;
+  const { data } = await sb.from("transactions").select("delta,game,note,created_at")
+    .eq("player_id", p.id).order("created_at", { ascending: false }).limit(10);
+  (data || []).forEach(t => {
+    const tr = document.createElement("tr");
+    const h = new Date(t.created_at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    const d = document.createElement("td"); d.textContent = h;
+    const g = document.createElement("td"); g.textContent = t.game + (t.note ? " – " + t.note : "");
+    const n = document.createElement("td"); n.className = "n " + (t.delta >= 0 ? "pos" : "neg");
+    n.textContent = (t.delta > 0 ? "+" : "") + t.delta;
+    tr.append(d, g, n); body.append(tr);
+  });
+}
+
+// --- Actions croupier ---
+async function apply(delta, game, note) {
+  const p = current(); if (!p) return toast("Choisis un joueur.");
+  const { data, error } = await sb.rpc("apply_delta", { p_player: p.id, p_delta: delta, p_game: game, p_note: note || "" });
+  if (error) return toast("Refusé : " + error.message, 4500);
+  toast(`${p.name} : ${delta >= 0 ? "+" : ""}${delta} → ${data} tickets`);
+  await loadPlayers();
+}
+function posInt(id) { const v = parseInt($(id).value, 10); return Number.isInteger(v) && v > 0 ? v : null; }
+
+// Blackjack
+document.querySelectorAll("[data-bj]").forEach(b => b.onclick = async () => {
+  const bet = posInt("bjBet"); if (!bet) return toast("Entre une mise valide.");
+  const k = b.dataset.bj;
+  const delta = k === "win" ? bet : k === "bj" ? Math.floor(bet * 1.5) : k === "lose" ? -bet : 0;
+  const label = { win: "gagné", bj: "blackjack", lose: "perdu", push: "égalité" }[k];
+  await apply(delta, "blackjack", `${label}, mise ${bet}`);
+  $("bjBet").value = "";
+});
+
+// Roulette
+const REDS = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
+function rlCompute() {
+  const type = $("rlType").value, bet = posInt("rlBet");
+  const res = parseInt($("rlRes").value, 10), pick = parseInt($("rlNum").value, 10);
+  if (!bet || !(res >= 0 && res <= 36)) return null;
+  if (type === "num" && !(pick >= 0 && pick <= 36)) return null;
+  let win = false, mult = 1;
+  if (res !== 0 || type === "num") {
+    switch (type) {
+      case "num": win = res === pick; mult = 35; break;
+      case "red": win = REDS.has(res); break;
+      case "black": win = res !== 0 && !REDS.has(res); break;
+      case "even": win = res !== 0 && res % 2 === 0; break;
+      case "odd": win = res % 2 === 1; break;
+      case "low": win = res >= 1 && res <= 18; break;
+      case "high": win = res >= 19; break;
+      case "d1": case "d2": case "d3": mult = 2; win = Math.ceil(res / 12) === +type[1]; break;
+      case "c1": case "c2": case "c3": mult = 2; win = res % 3 === (+type[1]) % 3; break;
+    }
+  }
+  const color = res === 0 ? "vert" : REDS.has(res) ? "rouge" : "noir";
+  return { win, delta: win ? bet * mult : -bet, res, color, type, bet };
+}
+function rlPreview() {
+  $("rlNumWrap").classList.toggle("hidden", $("rlType").value !== "num");
+  const r = rlCompute();
+  $("rlPreview").textContent = r
+    ? `Sorti : ${r.res} (${r.color}) – ${r.win ? "Gagné" : "Perdu"} : ${r.delta > 0 ? "+" : ""}${r.delta} tickets`
+    : "Renseigne la mise et le numéro sorti.";
+}
+["rlType", "rlBet", "rlRes", "rlNum"].forEach(i => $(i).oninput = rlPreview);
+$("rlApply").onclick = async () => {
+  const r = rlCompute(); if (!r) return toast("Informations incomplètes.");
+  await apply(r.delta, "roulette", `${r.type} / sorti ${r.res}, mise ${r.bet}`);
+  $("rlBet").value = ""; $("rlRes").value = ""; rlPreview();
+};
+
+// Poker / manuel
+async function manual(sign) {
+  const n = posInt("pkAmt"); if (!n) return toast("Entre un nombre de tickets valide.");
+  await apply(sign * n, $("pkGame").value, $("pkNote").value);
+  $("pkAmt").value = ""; $("pkNote").value = "";
+}
+$("pkAdd").onclick = () => manual(1);
+$("pkSub").onclick = () => manual(-1);
+
+// Joueurs
+$("newBtn").onclick = async () => {
+  const name = $("newName").value.trim(), tk = parseInt($("newTk").value, 10);
+  if (!name || !(tk >= 0)) return toast("Nom et tickets de départ requis.");
+  const { data, error } = await sb.rpc("create_player", { p_name: name, p_tickets: tk });
+  if (error) return toast("Refusé : " + error.message, 4500);
+  $("newName").value = ""; await loadPlayers(); $("playerSel").value = data.id; refreshCurrent();
+  toast(`Joueur « ${name} » créé.`);
+};
+$("delBtn").onclick = async () => {
+  const p = current(); if (!p || !confirm(`Supprimer ${p.name} ?`)) return;
+  const { error } = await sb.rpc("delete_player", { p_player: p.id });
+  if (error) return toast("Refusé : " + error.message);
+  await loadPlayers();
+};
+
+// --- Authentification ---
+async function checkMod() {
+  const { data: { session } } = await sb.auth.getSession();
+  isMod = false;
+  if (session) {
+    const { data } = await sb.from("moderators").select("user_id").eq("user_id", session.user.id);
+    isMod = !!(data && data.length);
+    if (!isMod) toast("Ce compte n'est pas modérateur.", 4500);
+  }
+  $("loginBox").classList.toggle("hidden", isMod);
+  $("modBox").classList.toggle("hidden", !isMod);
+  if (isMod) refreshCurrent();
+}
+$("loginBtn").onclick = async () => {
+  const { error } = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("pwd").value });
+  if (error) return toast("Connexion impossible : " + error.message, 4500);
+  $("pwd").value = ""; checkMod();
+};
+$("logoutBtn").onclick = async () => { await sb.auth.signOut(); checkMod(); };
+
+// --- Démarrage ---
+loadPlayers(); checkMod(); rlPreview();
+setInterval(loadPlayers, 5000);
+sb.channel("players-live").on("postgres_changes", { event: "*", schema: "public", table: "players" }, loadPlayers).subscribe();
+</script>
+</body>
+</html>
