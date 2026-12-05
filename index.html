@@ -45,14 +45,37 @@ tr.top td{font-weight:600}
   <h1>Casino Royal</h1>
   <p>Soirée au profit de l'association de solidarité internationale</p>
 </header>
-<nav>
-  <button class="tab on" data-view="board">Classement</button>
-  <button class="tab" data-view="mod">Croupier</button>
+<nav id="nav" class="hidden">
+  <button class="tab" data-view="board">Classement</button>
+  <button class="tab on" data-view="mod">Croupier</button>
   <button class="tab" data-view="pl">Joueurs</button>
+  <button class="tab" id="logoutBtn">Déconnexion</button>
 </nav>
 <main>
-  <!-- CLASSEMENT PUBLIC -->
-  <section id="board" class="panel">
+  <!-- CONNEXION / INSCRIPTION -->
+  <section id="auth" class="panel">
+    <h2>Bienvenue au casino</h2>
+    <div class="games" style="margin-top:12px">
+      <button class="tab on" data-auth="login">Connexion</button>
+      <button class="tab" data-auth="signup">Créer un compte</button>
+    </div>
+    <div id="pseudoWrap" class="hidden"><label for="pseudo">Pseudo (vu par les croupiers)</label><input id="pseudo" maxlength="30"></div>
+    <label for="email">Email</label><input id="email" type="email" autocomplete="username">
+    <label for="pwd">Mot de passe</label><input id="pwd" type="password" autocomplete="current-password">
+    <p><button class="btn" id="authBtn">Se connecter</button></p>
+  </section>
+
+  <!-- ESPACE JOUEUR -->
+  <section id="me" class="panel hidden" style="text-align:center">
+    <p class="sub" style="margin:0">Joueur</p>
+    <h2 id="meName"></h2>
+    <p style="margin:16px 0 0"><span class="big" style="font-size:80px" id="meTickets">–</span></p>
+    <p class="sub" style="margin:0">tickets</p>
+    <p><button class="btn ghost" id="meLogout">Déconnexion</button></p>
+  </section>
+
+  <!-- CLASSEMENT (croupiers uniquement) -->
+  <section id="board" class="panel hidden">
     <h2>Classement en direct</h2>
     <p class="sub">Les 3 premiers à la fin de la soirée gagnent un lot.</p>
     <table><tbody id="boardBody"></tbody></table>
@@ -60,18 +83,10 @@ tr.top td{font-weight:600}
 
   <!-- ESPACE CROUPIER -->
   <section id="mod" class="hidden">
-    <div id="loginBox" class="panel">
-      <h2>Connexion croupier</h2>
-      <label for="email">Email</label><input id="email" type="email" autocomplete="username">
-      <label for="pwd">Mot de passe</label><input id="pwd" type="password" autocomplete="current-password">
-      <p><button class="btn" id="loginBtn">Se connecter</button></p>
-    </div>
-
-    <div id="modBox" class="hidden">
+    <div id="modBox">
       <div class="panel">
         <div class="row" style="align-items:end">
           <div style="flex:3"><label for="playerSel">Joueur</label><select id="playerSel"></select></div>
-          <div><button class="btn ghost" id="logoutBtn">Déconnexion</button></div>
         </div>
         <p style="margin:12px 0 0"><span class="big" id="curTickets">–</span> <span class="sub">tickets</span></p>
       </div>
@@ -116,7 +131,7 @@ tr.top td{font-weight:600}
         <div id="g-pk" class="hidden">
           <label for="pkAmt">Nombre de tickets</label><input id="pkAmt" type="number" min="1" inputmode="numeric">
           <label for="pkGame">Jeu</label>
-          <select id="pkGame"><option value="poker">Poker</option><option value="autre">Autre / correction</option></select>
+          <select id="pkGame"><option value="poker">Poker</option><option value="depart">Tickets de départ</option><option value="autre">Autre / correction</option></select>
           <label for="pkNote">Note (facultatif)</label><input id="pkNote" type="text">
           <p class="row"><button class="btn win" id="pkAdd">Ajouter</button><button class="btn lose" id="pkSub">Retirer</button></p>
         </div>
@@ -125,8 +140,7 @@ tr.top td{font-weight:600}
     </div>
   </section>
 <section id="pl" class="hidden">
-    <div id="plLogin" class="panel"><p>Connecte-toi dans l'onglet Croupier pour gérer les joueurs.</p></div>
-    <div id="plBox" class="hidden">
+    <div id="plBox">
       <div class="panel">
         <h2 style="font-size:22px">Nouveau joueur</h2>
         <div class="row" style="align-items:end">
@@ -164,10 +178,11 @@ function toast(msg, ms = 3000) {
 }
 
 // --- Navigation ---
-document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => {
-  document.querySelectorAll("[data-view]").forEach(x => x.classList.toggle("on", x === b));
-  ["board", "mod", "pl"].forEach(v => $(v).classList.toggle("hidden", v !== b.dataset.view));
-});
+function showView(v) {
+  document.querySelectorAll("[data-view]").forEach(x => x.classList.toggle("on", x.dataset.view === v));
+  ["board", "mod", "pl"].forEach(id => $(id).classList.toggle("hidden", id !== v));
+}
+document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => showView(b.dataset.view));
 document.querySelectorAll("[data-game]").forEach(b => b.onclick = () => {
   document.querySelectorAll("[data-game]").forEach(x => x.classList.toggle("on", x === b));
   ["bj", "rl", "pk"].forEach(g => $("g-" + g).classList.toggle("hidden", g !== b.dataset.game));
@@ -314,31 +329,61 @@ $("delBtn").onclick = async () => {
 };
 
 // --- Authentification ---
-async function checkMod() {
+let authMode = "login", uid = null, timer;
+document.querySelectorAll("[data-auth]").forEach(b => b.onclick = () => {
+  authMode = b.dataset.auth;
+  document.querySelectorAll("[data-auth]").forEach(x => x.classList.toggle("on", x === b));
+  $("pseudoWrap").classList.toggle("hidden", authMode !== "signup");
+  $("authBtn").textContent = authMode === "signup" ? "Créer mon compte" : "Se connecter";
+});
+$("authBtn").onclick = async () => {
+  const email = $("email").value.trim(), password = $("pwd").value;
+  if (!email || !password) return toast("Email et mot de passe requis.");
+  let res;
+  if (authMode === "signup") {
+    const pseudo = $("pseudo").value.trim();
+    if (!pseudo) return toast("Choisis un pseudo.");
+    if (password.length < 6) return toast("Mot de passe : 6 caractères minimum.");
+    res = await sb.auth.signUp({ email, password, options: { data: { pseudo } } });
+    if (!res.error && !res.data.session) return toast("Compte créé. Confirme ton email puis connecte-toi.", 6000);
+  } else {
+    res = await sb.auth.signInWithPassword({ email, password });
+  }
+  if (res.error) return toast("Erreur : " + res.error.message, 4500);
+  $("pwd").value = ""; start();
+};
+async function logout() { await sb.auth.signOut(); start(); }
+$("logoutBtn").onclick = logout;
+$("meLogout").onclick = logout;
+
+async function loadMe() {
+  const { data, error } = await sb.from("players").select("name,tickets").eq("user_id", uid).maybeSingle();
+  if (error) return toast("Erreur de chargement : " + error.message);
+  $("meName").textContent = data ? data.name : "Profil introuvable";
+  $("meTickets").textContent = data ? data.tickets : "–";
+}
+
+async function start() {
+  clearInterval(timer);
   const { data: { session } } = await sb.auth.getSession();
+  uid = session ? session.user.id : null;
   isMod = false;
   if (session) {
-    const { data } = await sb.from("moderators").select("user_id").eq("user_id", session.user.id);
+    const { data } = await sb.from("moderators").select("user_id").eq("user_id", uid);
     isMod = !!(data && data.length);
-    if (!isMod) toast("Ce compte n'est pas modérateur.", 4500);
   }
-  $("loginBox").classList.toggle("hidden", isMod);
-  $("modBox").classList.toggle("hidden", !isMod);
-  $("plBox").classList.toggle("hidden", !isMod);
-  $("plLogin").classList.toggle("hidden", isMod);
-  if (isMod) refreshCurrent();
+  const show = (id, on) => $(id).classList.toggle("hidden", !on);
+  show("auth", !session); show("nav", isMod); show("me", !!session && !isMod);
+  ["board", "mod", "pl"].forEach(v => show(v, false));
+  if (!session) return;
+  if (isMod) { showView("mod"); loadPlayers(); timer = setInterval(loadPlayers, 5000); }
+  else { loadMe(); timer = setInterval(loadMe, 5000); }
 }
-$("loginBtn").onclick = async () => {
-  const { error } = await sb.auth.signInWithPassword({ email: $("email").value.trim(), password: $("pwd").value });
-  if (error) return toast("Connexion impossible : " + error.message, 4500);
-  $("pwd").value = ""; checkMod();
-};
-$("logoutBtn").onclick = async () => { await sb.auth.signOut(); checkMod(); };
 
 // --- Démarrage ---
-loadPlayers(); checkMod(); rlPreview();
-setInterval(loadPlayers, 5000);
-sb.channel("players-live").on("postgres_changes", { event: "*", schema: "public", table: "players" }, loadPlayers).subscribe();
+rlPreview(); start();
+sb.channel("players-live").on("postgres_changes", { event: "*", schema: "public", table: "players" },
+  () => { if (isMod) loadPlayers(); else if (uid) loadMe(); }).subscribe();
 </script>
 </body>
 </html>
